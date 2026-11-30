@@ -1,4 +1,4 @@
-﻿using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Conditions;
 using ECommons.GameHelpers;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
@@ -208,7 +208,6 @@ namespace ICE.Scheduler.Tasks
                     IceLogging.Info("We are reporting to be out of bait, proceeding to abandon/turnin mission");
                     SchedulerMain.State = IceState.AbandonMission;
                     SafetyThrottle = 0;
-                    P.AutoHook.Ah_State(false);
                     return true;
                 }
 
@@ -232,27 +231,16 @@ namespace ICE.Scheduler.Tasks
                     _fishingDebug = new FishingDebug();
                 }
 
-                if (_fishingDebug.IsFishable())
+                if (_fishingDebug.IsFishable() && !Svc.Condition[ConditionFlag.Gathering])
                 {
-                    var currentSpot = GetCurrentFishingSpot();
-                    if (EzThrottler.Throttle("Fishable Location message"))
-                    {
-                        if (currentSpot != null)
-                        {
-                            IceLogging.Verbose("We were told we're in a fishable location, so going to report back we are suppose to be able to fish\n" +
-                                               $"Current spot: {currentSpot.FishingSpot:N2}", handle);
-                        }
-                        else
-                        {
-                            IceLogging.Verbose($"We are currently in a fishable spot... but the data isn't loaded correctly? MissionID: {CosmicHelper.CurrentLunarMission}", handle);
-                        }
-                    }
-
+                    // CN-MAINT: upstream stopped force-starting AutoHook here; keep our
+                    // AutoHook / MissFisher dispatch so CN users without AutoHook still fish.
                     if (EzThrottler.Throttle("Start Fishing: AH", 500))
                     {
                         IceLogging.Verbose("We are telling fishing plugin to start...", handle);
                         StartFishingByAvailablePlugin(handle);
                     }
+
 
                     if (EzThrottler.Throttle("Started Fishing Throttle", 500))
                     {

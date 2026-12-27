@@ -1,4 +1,4 @@
-﻿using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Conditions;
 using ECommons.GameHelpers;
 using ICE.Sounds;
 using ICE.Utilities.Cosmic_Helper;
@@ -36,7 +36,7 @@ namespace ICE.Scheduler.Tasks
 
             IceLogging.Verbose("We've started fresh from start (or atleast was in a state to start). So we're going to see where we need to go from here", tag);
 
-            var currentMode = C.SelectedMode;
+            var currentMode = Mission_Settings.RelicRun != null ? ModeSelect.AgendaMode : C.SelectedMode;
             var currentMissionId = CosmicHelper.CurrentLunarMission;
             Task_Gather.UpdateMissionEntryTpState(currentMissionId);
             Task_Fishing.UpdateMissionEntryTpState(currentMissionId);
@@ -144,35 +144,39 @@ namespace ICE.Scheduler.Tasks
             }
             else if (currentMode == ModeSelect.AgendaMode)
             {
-                if (C.StopOnceHitLunarCredits)
+                // A relic run only stops at its stage goal; the credit and gold stops belong to the user's own agenda.
+                if (Mission_Settings.RelicRun == null)
                 {
-                    var territory = Player.Territory.RowId;
-                    if (!CosmicMoonRegistry.TryGetPlanetCreditItemId(territory, out var itemId))
-                        return false;
-
-                    PlayerHelper.GetItemCount(itemId, out var credits);
-                    if (credits >= C.LunarCreditsCap)
+                    if (C.StopOnceHitLunarCredits)
                     {
-                        Notification(T("You've either hit the Lunar Credit threshold, or gone above it.\nStopping I.C.E."));
-                        SchedulerMain.State = IceState.Idle;
-                        return true;
-                    }
-                }
-                if (C.StopOnceHitCosmoCredits && !C.BuyItems)
-                {
-                    if (GenericHelpers.TryGetAddonMaster<WKSHud>("WKSHud", out var hud) && hud.IsAddonReady && (hud.CosmoCredit >= C.CosmoCreditsCap))
-                    {
-                        Notification(T("Stopping the plugin as you have {0} Cosmocredits.", hud.CosmoCredit));
-                        SchedulerMain.State = IceState.Idle;
-                        return true;
-                    }
-                }
+                        var territory = Player.Territory.RowId;
+                        if (!CosmicMoonRegistry.TryGetPlanetCreditItemId(territory, out var itemId))
+                            return false;
 
-                if (TryStopWhenStandardMissionsGolded(tag) == true)
-                    return true;
+                        PlayerHelper.GetItemCount(itemId, out var credits);
+                        if (credits >= C.LunarCreditsCap)
+                        {
+                            Notification(T("You've either hit the Lunar Credit threshold, or gone above it.\nStopping I.C.E."));
+                            SchedulerMain.State = IceState.Idle;
+                            return true;
+                        }
+                    }
+                    if (C.StopOnceHitCosmoCredits && !C.BuyItems)
+                    {
+                        if (GenericHelpers.TryGetAddonMaster<WKSHud>("WKSHud", out var hud) && hud.IsAddonReady && (hud.CosmoCredit >= C.CosmoCreditsCap))
+                        {
+                            Notification(T("Stopping the plugin as you have {0} Cosmocredits.", hud.CosmoCredit));
+                            SchedulerMain.State = IceState.Idle;
+                            return true;
+                        }
+                    }
+
+                    if (TryStopWhenStandardMissionsGolded(tag) == true)
+                        return true;
+                }
 
                 IceLogging.Verbose("We're currently in agenda mode. We need to check to see if we have anything even in the agenda before we continue", tag);
-                if (C.Cosmic_Agenda.Count > 0)
+                if (Mission_Settings.Agenda.Count > 0)
                 {
                     IceLogging.Verbose($"We have a task list that we need to complete! Going to swap over to check and see what goal we need to complete");
                     P.TaskManager.Enqueue(() => AgendaCheck(), "Start Mode: Agenda Check");
@@ -234,6 +238,7 @@ namespace ICE.Scheduler.Tasks
                     if (credits >= C.LunarCreditsCap)
                     {
                         Notification(T("You've either hit the Lunar Credit threshold, or gone above it. Stopping"));
+
                         SchedulerMain.State = IceState.Idle;
                         return true;
                     }
@@ -384,7 +389,7 @@ namespace ICE.Scheduler.Tasks
         {
             string tag = "[Agenda Check]";
 
-            var agenda = C.Cosmic_Agenda;
+            var agenda = Mission_Settings.Agenda;
             var relicProgress = CosmicHelper.Cosmic_ClassInfo();
             PlayerHelper.GetItemCount(CosmicHelper.CosmoCreditItemId, out var creditAmount);
             int planetCreditAmount = 10000;
@@ -579,7 +584,7 @@ namespace ICE.Scheduler.Tasks
             {
                 BuyItems = true;
             }
-            if (C.TurninRelic)
+            if (C.TurninRelic || Mission_Settings.RelicRun != null)
             {
                 var jobId = Mission_Settings.SelectedJob;
                 var relicInfo = relicProgress[jobId];
@@ -614,8 +619,6 @@ namespace ICE.Scheduler.Tasks
                     }
                 }
             }
-
-            Task_HubActivities.ApplyPostHubReentryGuard(ref BuyDrones, ref GambaWheel);
 
             if (BuyDrones || GambaWheel || BuyItems || RepairVendor || TurninRelic)
             {

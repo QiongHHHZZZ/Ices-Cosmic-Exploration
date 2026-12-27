@@ -150,7 +150,6 @@ namespace ICE.Scheduler.Tasks
         }
         public static bool? Mission_TurninV2()
         {
-            string tag = "[Mission Turnin]";
             var id = CosmicHelper.CurrentLunarMission;
 
             if (id == 0)
